@@ -11,6 +11,7 @@ import numpy as np
 from app import app
 from ecg import ROOT, preprocess, records, window
 from ecg_image import image_samples
+from inference import ECGModel
 
 
 class DashboardTests(unittest.TestCase):
@@ -116,6 +117,30 @@ class DashboardTests(unittest.TestCase):
         response = self.client.get('/api/record/100')
         self.assertEqual(response.status_code, 200)
         self.assertGreater(response.json['beats'], 100)
+
+    def test_deployment_without_recording_archive(self):
+        with patch('app.records', return_value=[]), patch.dict('os.environ', {'VERCEL': '1'}):
+            status = self.client.get('/api/status').json
+            self.assertTrue(status['model_ready'])
+            self.assertEqual(status['records'], [])
+            self.assertEqual(status['image_max_bytes'], 4 * 1024 * 1024)
+            response = self.client.post('/api/analyze-image', data={
+                'image': (self.waveform_image('JPEG'), 'ecg.jpg'), 'duration_seconds': '2'})
+            self.assertEqual(response.status_code, 200)
+
+    @unittest.skipUnless((ROOT/'artifacts/ecg_model.keras').exists(), 'Local Keras model required')
+    def test_numpy_inference_matches_tensorflow(self):
+        try:
+            import tensorflow as tf
+        except ImportError:
+            self.skipTest('TensorFlow is a training-only dependency')
+        reference = tf.keras.models.load_model(ROOT/'artifacts/ecg_model.keras', compile=False)
+        model = ECGModel(ROOT/'model/ecg_weights.npz')
+        inputs = [preprocess(window(rec, beat)[0])
+                  for rec in ('100', '101', '105', '108', '119', '200') for beat in (1, 10, 50)]
+        expected = reference(np.asarray(inputs)[:, :, None], training=False).numpy().ravel()
+        actual = np.asarray([model.predict(x) for x in inputs])
+        np.testing.assert_allclose(actual, expected, atol=1e-5, rtol=1e-5)
 
     @unittest.skipUnless((ROOT/'artifacts/ecg_model.keras').exists(), 'Train model first')
     def test_real_model_and_upload_agree(self):

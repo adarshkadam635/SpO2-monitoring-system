@@ -9,6 +9,7 @@ from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from ecg import ROOT, FS, PACED, SYMBOLS, WINDOW, annotations, preprocess, records, signal, window
 from ecg_image import image_samples
+from inference import ECGModel
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024 + 64 * 1024
@@ -26,17 +27,16 @@ def prevent_stale_dashboard(response):
 
 @lru_cache(maxsize=1)
 def load_model():
-    path = ROOT / "artifacts" / "ecg_model.keras"
-    if not path.is_file() or not (ROOT / "artifacts" / "metrics.json").is_file():
+    path = ROOT / "model" / "ecg_weights.npz"
+    if not path.is_file() or not (ROOT / "model" / "metrics.json").is_file():
         raise FileNotFoundError("Model not trained. Run: python train.py")
-    import tensorflow as tf
-    return tf.keras.models.load_model(path, compile=False)
+    return ECGModel(path)
 
 
 def predict(samples):
     x = preprocess(samples)
     with inference_lock:
-        probability = float(load_model()(x[None, :, None], training=False).numpy()[0, 0])
+        probability = load_model().predict(x)
     return {"abnormal_probability": probability,
             "prediction": "Abnormal" if probability >= .5 else "Normal",
             "threshold": .5}
@@ -49,10 +49,11 @@ def index():
 
 @app.get("/api/status")
 def status():
-    path = ROOT / "artifacts" / "metrics.json"
+    path = ROOT / "model" / "metrics.json"
     report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
-    return jsonify(model_ready=bool(report) and (ROOT / "artifacts" / "ecg_model.keras").is_file(),
-                   records=records(), report=report, sample_rate=FS, spo2=None)
+    return jsonify(model_ready=bool(report) and (ROOT / "model" / "ecg_weights.npz").is_file(),
+                   records=records(), report=report, sample_rate=FS, spo2=None,
+                   image_max_bytes=4 * 1024 * 1024 if os.environ.get("VERCEL") else 8 * 1024 * 1024)
 
 
 @app.get("/api/record/<record>")
@@ -107,11 +108,12 @@ def analyze_image():
         raise ValueError("Choose an ECG image to upload")
     if request.form.get("duration_seconds") != "2":
         raise ValueError("Confirm that the cropped ECG trace spans exactly 2 seconds")
-    if upload.content_length > 8 * 1024 * 1024:
-        raise ValueError("Image must be at most 8 MB")
-    data = upload.stream.read(8 * 1024 * 1024 + 1)
-    if len(data) > 8 * 1024 * 1024:
-        raise ValueError("Image must be at most 8 MB")
+    limit = 4 * 1024 * 1024 if os.environ.get("VERCEL") else 8 * 1024 * 1024
+    if upload.content_length > limit:
+        raise ValueError(f"Image must be at most {limit // 1024 // 1024} MB")
+    data = upload.stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"Image must be at most {limit // 1024 // 1024} MB")
     from io import BytesIO
     samples = image_samples(BytesIO(data))
     result = predict(samples)

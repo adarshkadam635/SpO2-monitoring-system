@@ -1,0 +1,6 @@
+.venv
+.cache
+archive
+artifacts
+**/__pycache__
+*.log

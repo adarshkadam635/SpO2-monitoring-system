@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath $projectPython)) {
 $previousNoIndex = $env:PIP_NO_INDEX
 try {
     $env:PIP_NO_INDEX = '0'
-    & $projectPython -m pip install -r requirements.txt --index-url $IndexUrl --timeout 60 --retries 3
+    & $projectPython -m pip install -r requirements-training.txt --index-url $IndexUrl --timeout 60 --retries 3
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed. Check network access to the configured registry and its file server.' }
     & $projectPython -m pip check
     if ($LASTEXITCODE -ne 0) { throw 'Dependency compatibility check failed.' }

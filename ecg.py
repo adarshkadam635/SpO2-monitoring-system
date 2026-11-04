@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("MPLCONFIGDIR", str(ROOT / ".cache" / "matplotlib"))
 # Keras creates temporary HDF5 files when saving/loading .keras archives.
 # Keep them inside the workspace: the Windows user temp can be restricted.
-TEMP = ROOT / ".cache" / "tmp"
+TEMP = Path(tempfile.gettempdir()) / "pulse" if os.environ.get("VERCEL") else ROOT / ".cache" / "tmp"
 TEMP.mkdir(parents=True, exist_ok=True)
 tempfile.tempdir = str(TEMP)
 DATA = ROOT / "archive"

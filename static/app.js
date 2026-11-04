@@ -57,9 +57,10 @@ function display(result) {
   });
 }
 function setBusy(value) {
-  busy = value; $('analyze').disabled = value || !statusData?.model_ready;
-  $('replay').disabled = value || !statusData?.model_ready;
-  $('record').disabled = value; $('beat').disabled = value; $('upload').disabled = value || !statusData?.model_ready;
+  const hasRecords = Boolean(statusData?.records.some(record => !paced.has(record)));
+  busy = value; $('analyze').disabled = value || !statusData?.model_ready || !hasRecords;
+  $('replay').disabled = value || !statusData?.model_ready || !hasRecords;
+  $('record').disabled = value || !hasRecords; $('beat').disabled = value || !hasRecords; $('upload').disabled = value || !statusData?.model_ready;
   $('image-duration').disabled = value;
   $('image-upload').disabled = value || !statusData?.model_ready;
   $('upload-image-button').disabled = value || !statusData?.model_ready;
@@ -117,7 +118,8 @@ async function handleUpload(event) {
   try {
     const isImage = /\.(png|jpe?g|webp)$/i.test(file.name) || file.type.startsWith('image/');
     if (isImage) {
-      if (file.size > 8*1024*1024) throw new Error('Image must be at most 8 MB.');
+      const limit = statusData.image_max_bytes || 8*1024*1024;
+      if (file.size > limit) throw new Error(`Image must be at most ${limit / 1024 / 1024} MB.`);
       if (!$('image-duration').checked) throw new Error('Confirm the image contains one cropped 2-second ECG trace before uploading.');
       const body = new FormData();
       body.append('image', file); body.append('duration_seconds', '2');
@@ -144,6 +146,7 @@ document.querySelectorAll('nav a').forEach(link => link.addEventListener('click'
 async function init() {
   try {
     statusData = await api('/api/status');
+    $('image-help').textContent = $('image-help').textContent.replace('8 MB', `${statusData.image_max_bytes / 1024 / 1024 || 8} MB`);
     $('record').replaceChildren();
     statusData.records.filter(rec => !paced.has(rec)).forEach(rec => {
       const option = document.createElement('option'); option.value=rec; option.textContent=`Recording ${rec}`; $('record').append(option);
@@ -164,7 +167,17 @@ async function init() {
       metrics.confusion_matrix.forEach((values,i) => { const row=document.createElement('tr'); cell(row,i===0?'Normal':'Abnormal'); values.forEach(v=>cell(row,v)); table.append(row); }); target.append(table);
       const note=document.createElement('p'); note.textContent=report.limitations; target.append(note);
     }
-    if (!$('record').options.length) throw new Error('No local recordings found in archive/.');
+    if (!$('record').options.length) {
+      $('record').append(new Option('Local recordings unavailable', '', true, true));
+      $('record').options[0].disabled = true;
+      // Uploads remain usable without the local-only recording archive.
+      setBusy(false);
+      ['record', 'beat', 'analyze', 'replay'].forEach(id => $(id).disabled = true);
+      $('beat-count').textContent = '0';
+      $('signal-caption').textContent = 'Upload an ECG image or JSON window to analyze';
+      if (!statusData.model_ready) error('Deployment model is missing. Export the model before deploying.');
+      return;
+    }
     await selectRecord(); $('replay').disabled = !statusData.model_ready;
     if (statusData.model_ready) await analyze();
     else error('Train the model first: .venv\\Scripts\\python train.py. Refresh this page after training.');

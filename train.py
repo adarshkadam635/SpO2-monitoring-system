@@ -11,6 +11,7 @@ from sklearn.metrics import (accuracy_score, balanced_accuracy_score,
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.utils.class_weight import compute_class_weight
 from ecg import ROOT, PACED, SYMBOLS, annotations, records, signal, preprocess, WINDOW
+from inference import export_model
 
 
 def build_dataset(limit, seed):
@@ -108,6 +109,10 @@ def main():
     pending_report.write_text(json.dumps(report, indent=2), encoding="utf-8")
     pending_model.replace(output / "ecg_model.keras")
     pending_report.replace(output / "metrics.json")
+    deployment = ROOT / "model"
+    deployment.mkdir(exist_ok=True)
+    export_model(model, deployment / "ecg_weights.npz")
+    (deployment / "metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(metrics, indent=2))
     print(f"Saved model and evaluation to {output}")
 

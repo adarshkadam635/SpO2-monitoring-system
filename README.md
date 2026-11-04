@@ -17,7 +17,7 @@ Python environment, even if another Python version is installed globally.
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-training.txt
 .\.venv\Scripts\python.exe train.py
 .\.venv\Scripts\python.exe app.py
 ```
@@ -48,6 +48,13 @@ integration, or SpO2 training labels are provided. Predictions are a research
 demonstration, not clinically validated diagnoses.
 
 ## Training
+
+Web inference uses the compact trained weights in `model/` and NumPy, without
+TensorFlow. Training installs the additional dependencies in
+`requirements-training.txt`. Training refreshes both `artifacts/` (Keras) and
+`model/` (deployment weights and metrics); commit the refreshed `model/` files
+when deploying a newly trained model. To export an existing Keras model, run
+`.venv\Scripts\python.exe scripts/export_model.py`.
 
 ```powershell
 .\.venv\Scripts\python.exe train.py --epochs 15 --max-per-record 2000
@@ -123,6 +130,22 @@ been replaced.
 
 After a successful run, `setup.ps1` writes the installed dependency versions to
 `requirements-lock.txt`.
+
+## Vercel deployment
+
+Deploy this repository as a Flask application using `app.py`. Keep the install
+command at its default (`pip install -r requirements.txt`); do not install
+`requirements-training.txt` or `requirements-lock.txt` in the web deployment.
+The runtime requires only Flask, NumPy, Pillow and SciPy. The committed `model/`
+directory contains the trained weights and evaluation report, so uploads work
+without TensorFlow or the local dataset. `vercel.json` and `.vercelignore` exclude
+training data, environments and caches from the deployment.
+
+Hosted mode supports ECG image and JSON uploads. Recording replay requires the
+local archive and is disabled when it is absent. Vercel image uploads are limited
+to 4 MB to leave room for multipart overhead under the platform request limit;
+local uploads remain limited to 8 MB. Temporary files use the system temporary
+directory on Vercel because the deployed source is read-only.
 
 ## Network troubleshooting
 
