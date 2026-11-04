@@ -13,6 +13,7 @@ TEMP = Path(tempfile.gettempdir()) / "pulse" if os.environ.get("VERCEL") else RO
 TEMP.mkdir(parents=True, exist_ok=True)
 tempfile.tempdir = str(TEMP)
 DATA = ROOT / "archive"
+PACKAGED_DATA = ROOT / "recordings"
 FS = 360
 WINDOW = 720
 STRIDE = 4
@@ -21,14 +22,23 @@ PACED = {"102", "104", "107", "217"}
 
 
 def records():
-    return [p.stem for p in sorted(DATA.glob("[0-9][0-9][0-9].csv"))
-            if (DATA / f"{p.stem}annotations.txt").is_file()]
+    local = {p.stem for p in DATA.glob("[0-9][0-9][0-9].csv")
+             if (DATA / f"{p.stem}annotations.txt").is_file()}
+    bundled = {p.stem for p in PACKAGED_DATA.glob("[0-9][0-9][0-9].npz")}
+    return sorted(local | bundled)
+
+
+def has_local_record(record):
+    return (DATA / f"{record}.csv").is_file() and (DATA / f"{record}annotations.txt").is_file()
 
 
 @lru_cache(maxsize=4)
 def signal(record):
     if record not in records():
         raise ValueError("Unknown recording")
+    if not has_local_record(record):
+        with np.load(PACKAGED_DATA / f"{record}.npz", allow_pickle=False) as data:
+            return data["samples"].astype(np.float32)
     return np.loadtxt(DATA / f"{record}.csv", delimiter=",", skiprows=1,
                       usecols=1, dtype=np.float32)
 
@@ -37,6 +47,10 @@ def signal(record):
 def annotations(record):
     if record not in records():
         raise ValueError("Unknown recording")
+    if not has_local_record(record):
+        with np.load(PACKAGED_DATA / f"{record}.npz", allow_pickle=False) as data:
+            return [(int(pos), str(symbol))
+                    for pos, symbol in zip(data["positions"], data["symbols"])]
     result = []
     with (DATA / f"{record}annotations.txt").open() as handle:
         next(handle)

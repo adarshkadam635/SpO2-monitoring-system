@@ -9,7 +9,7 @@ from urllib.request import urlopen
 from werkzeug.serving import make_server
 import numpy as np
 from app import app
-from ecg import ROOT, preprocess, records, window
+from ecg import ROOT, PACED, annotations, signal, preprocess, records, window
 from ecg_image import image_samples
 from inference import ECGModel
 
@@ -117,6 +117,37 @@ class DashboardTests(unittest.TestCase):
         response = self.client.get('/api/record/100')
         self.assertEqual(response.status_code, 200)
         self.assertGreater(response.json['beats'], 100)
+
+    def test_bundled_recordings_preserve_original_data(self):
+        for path in sorted((ROOT/'recordings').glob('*.npz')):
+            with self.subTest(record=path.stem), np.load(path, allow_pickle=False) as data:
+                np.testing.assert_array_equal(data['samples'], signal(path.stem))
+                self.assertEqual(list(zip(data['positions'].tolist(), data['symbols'].tolist())),
+                                 annotations(path.stem))
+
+    def test_hosted_recording_selection_and_replay(self):
+        signal.cache_clear()
+        annotations.cache_clear()
+        try:
+            with patch('ecg.DATA', ROOT/'.cache/no-recording-archive'):
+                hosted = self.client.get('/api/status').json['records']
+                self.assertEqual(len(hosted), 44)
+                self.assertFalse(set(hosted) & PACED)
+                for record in hosted:
+                    with self.subTest(record=record):
+                        metadata = self.client.get(f'/api/record/{record}').json
+                        self.assertGreater(metadata['eligible_beats'], 0)
+                        for beat in (metadata['first_beat'], metadata['last_beat']):
+                            response = self.client.get(f'/api/record/{record}/beat/{beat}')
+                            self.assertEqual(response.status_code, 200)
+                            self.assertEqual(len(response.json['samples']), 720)
+                first = self.client.get('/api/record/100').json['first_beat']
+                positions = [self.client.get(f'/api/record/100/beat/{beat}').json['sample']
+                             for beat in range(first, first + 3)]
+                self.assertEqual(positions, sorted(set(positions)))
+        finally:
+            signal.cache_clear()
+            annotations.cache_clear()
 
     def test_deployment_without_recording_archive(self):
         with patch('app.records', return_value=[]), patch.dict('os.environ', {'VERCEL': '1'}):

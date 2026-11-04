@@ -85,7 +85,7 @@ async function selectRecord() {
     beatCount = data.beats;
     firstBeat = data.first_beat; lastBeat = data.last_beat;
     $('beat').value = firstBeat; $('beat').min = firstBeat; $('beat').max = lastBeat;
-    $('beat-count').textContent = data.beats.toLocaleString();
+    $('beat-count').textContent = (data.eligible_beats ?? data.beats).toLocaleString();
   } catch(e) { error(e.message); }
   finally { setBusy(false); }
 }

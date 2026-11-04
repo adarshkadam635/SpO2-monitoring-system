@@ -64,7 +64,7 @@ def record_info(record):
                 if WINDOW // 2 <= pos <= length - WINDOW // 2]
     if not eligible:
         raise ValueError("Recording has no complete analysis windows")
-    return jsonify(record=record, beats=len(anns), first_beat=eligible[0], last_beat=eligible[-1],
+    return jsonify(record=record, beats=len(anns), eligible_beats=len(eligible), first_beat=eligible[0], last_beat=eligible[-1],
                    paced=record in PACED)
 
 

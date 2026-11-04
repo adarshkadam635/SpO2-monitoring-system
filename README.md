@@ -5,9 +5,12 @@ MIT-BIH ECG recordings supplied in `archive/`. Python 3.12 is recommended.
 Dataset reference: [MIT-BIH Arrhythmia Database on PhysioNet](https://physionet.org/content/mitdb/1.0.0/).
 
 The local `archive/` dataset, trained `artifacts/`, virtual environment and caches
-are excluded from Git. After cloning, supply the MIT-BIH CSV recordings and
-matching annotation text files in `archive/` before training or using recording
-replay. See `ecg.py` for the expected names and column layout.
+are excluded from Git. The `recordings/` directory includes losslessly compressed
+first-lead signals and supported beat annotations for all 44 non-paced records,
+so recording selection, beat analysis and replay work after cloning and on the
+hosted dashboard. Local CSVs take precedence when available. Supply the original
+CSV recordings and matching annotation files in `archive/` to regenerate the
+bundle with `python scripts/export_recordings.py`.
 
 ## Start on Windows
 
@@ -141,8 +144,8 @@ directory contains the trained weights and evaluation report, so uploads work
 without TensorFlow or the local dataset. `vercel.json` and `.vercelignore` exclude
 training data, environments and caches from the deployment.
 
-Hosted mode supports ECG image and JSON uploads. Recording replay requires the
-local archive and is disabled when it is absent. Vercel image uploads are limited
+Hosted mode supports ECG image and JSON uploads, plus recording selection,
+beat analysis and replay using the bundled `recordings/` data. Vercel image uploads are limited
 to 4 MB to leave room for multipart overhead under the platform request limit;
 local uploads remain limited to 8 MB. Temporary files use the system temporary
 directory on Vercel because the deployed source is read-only.
