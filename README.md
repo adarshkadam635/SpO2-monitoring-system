@@ -1,5 +1,7 @@
 # Pulse: local ECG health observatory
 
+**Live dashboard:** [Open on Vercel](https://sp-o2-monitoring-system.vercel.app)
+
 A runnable Flask dashboard and TensorFlow CNN + LSTM training pipeline for the
 MIT-BIH ECG recordings supplied in `archive/`. Python 3.12 is recommended.
 Dataset reference: [MIT-BIH Arrhythmia Database on PhysioNet](https://physionet.org/content/mitdb/1.0.0/).
