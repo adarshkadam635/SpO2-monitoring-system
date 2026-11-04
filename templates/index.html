@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Local ECG waveform exploration and CNN + LSTM research dashboard.">
+  <title>Pulse / Health Observatory</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="Pulse overview"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 17h7l4-11 6 21 4-10h7"/></svg><span>pulse<span class="brand-dot">.</span></span></a>
+    <p class="nav-label">WORKSPACE</p>
+    <nav aria-label="Main navigation">
+      <a href="#overview" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Observatory</span></a>
+      <a href="#evaluation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18h17M9 16V9m5 7V5m5 11v-5"/></svg><span>Model evaluation</span></a>
+      <a href="#sessions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg><span>Session activity</span></a>
+    </nav>
+    <div class="sidebar-note"><span class="tiny-dot"></span> LOCAL ENVIRONMENT<p>Your recordings stay on<br>this computer.</p></div>
+    <div class="profile"><div class="avatar">EC</div><div>ECG research lab<small>Development workspace</small></div></div>
+  </aside>
+  <main id="overview">
+    <header><div class="breadcrumb">Workspace <span>/</span> Observatory</div><span class="environment">RESEARCH MODE</span></header>
+    <section class="page-heading"><div><p class="eyebrow">SIGNAL INTELLIGENCE</p><h1>Health observatory</h1><p>Explore the signal. Understand the rhythm.</p></div><button id="export" class="secondary" disabled>↓ Export analysis</button></section>
+    <div class="notice"><span class="notice-icon">i</span><span><strong>Recorded ECG, real model inference.</strong> This workspace replays MIT-BIH data. No wearable sensor is connected. Research use only.</span></div>
+    <div id="error" class="error" role="alert" hidden></div>
+    <div id="image-warning" class="notice" role="status" hidden></div>
+    <section class="metrics" aria-label="Current analysis">
+      <article class="metric"><div class="metric-label">ECG classification <span class="small-icon">⌁</span></div><div id="classification" class="metric-value" aria-live="polite">—</div><p id="classification-detail">Select a beat to analyze</p></article>
+      <article class="metric"><div class="metric-label">Abnormal probability <span class="small-icon">%</span></div><div class="metric-value"><span id="probability">—</span><span class="unit"> %</span></div><p>Model score · threshold 50%</p></article>
+      <article class="metric"><div class="metric-label">Oxygen saturation <span class="small-icon">O₂</span></div><div class="metric-value unavailable">—<span class="unit"> SpO₂</span></div><p>Unavailable · requires an SpO₂ sensor</p></article>
+      <article class="metric"><div class="metric-label">Sampling frequency <span class="small-icon">↔</span></div><div class="metric-value">360<span class="unit"> Hz</span></div><p>720 samples · 2-second window</p></article>
+    </section>
+    <section class="signal-layout">
+      <article class="panel waveform-panel">
+        <div class="panel-title"><div><h2>ECG waveform</h2><p id="amplitude-caption">Lead 1 · original digital amplitude</p></div><span id="source-badge" class="badge">RECORDED DATA</span></div>
+        <div class="waveform-container"><svg id="waveform" viewBox="0 0 1000 260" role="img" aria-label="ECG waveform; analyze a recording to display samples" preserveAspectRatio="none"><defs><pattern id="grid" width="40" height="26" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 26" fill="none" stroke="currentColor" stroke-width=".6"/></pattern></defs><rect width="1000" height="260" fill="url(#grid)"/><path id="trace" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div id="waveform-empty">Your signal will appear here</div></div>
+        <div class="axis"><span>0.0 s</span><span>0.5 s</span><span>1.0 s</span><span>1.5 s</span><span>2.0 s</span></div>
+        <div class="signal-footer"><span><i class="tiny-dot"></i> <span id="signal-caption">Waiting for analysis</span></span><span>2 SEC WINDOW</span></div>
+      </article>
+      <article class="panel controls"><div class="panel-title"><div><h2>Recording controls</h2><p>Choose a window to inspect</p></div></div>
+        <label for="record">MIT-BIH recording</label><select id="record" disabled><option>Loading recordings…</option></select>
+        <div class="field-row"><div><label for="beat">Beat index</label><input id="beat" type="number" min="1" value="1" step="1"></div><div class="beat-count"><span id="beat-count">—</span><small>eligible annotations</small></div></div>
+        <button id="analyze" class="primary" disabled>Analyze window <span>→</span></button>
+        <button id="replay" class="secondary" disabled aria-pressed="false">Start recorded replay</button>
+        <p class="helper">Replay steps through annotated beats every 2 seconds. Scores are generated by your trained model.</p>
+        <div class="upload">
+          <label for="image-upload">Upload an ECG image</label>
+          <p id="image-help">JPG / JPEG, PNG or WebP, up to 8 MB. Crop to one continuous dark trace on a light background, with the target beat centered. Exclude text, other leads and dark grids.</p>
+          <label for="image-duration"><input id="image-duration" type="checkbox"> My image trace spans exactly 2 seconds</label>
+          <input id="image-upload" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-describedby="image-help" hidden disabled>
+          <button id="upload-image-button" type="button" class="secondary" aria-describedby="image-help" disabled>Upload ECG image</button>
+          <p>Images are converted to an approximate waveform for experimental inference.</p>
+          <label for="upload">Or upload ECG samples (JSON)</label>
+          <input id="upload" type="file" accept=".json,application/json" disabled>
+          <p>JSON: 720 numeric samples at 360 Hz. <a href="/static/example-window.json" download>Example JSON</a></p>
+        </div>
+      </article>
+    </section>
+    <section class="bottom-layout" id="evaluation">
+      <article class="panel evaluation"><div class="panel-title"><div><p class="eyebrow">MODEL PERFORMANCE</p><h2>Beyond the waveform</h2></div><span id="model-state" class="badge">CHECKING MODEL</span></div><p class="section-description">Held-out recordings. Patient-separated partitions. No windows shared across splits.</p>
+        <div class="evaluation-metrics"><div><strong id="f1">—</strong><span>Abnormal F1</span></div><div><strong id="recall">—</strong><span>Abnormal recall</span></div><div><strong id="balanced">—</strong><span>Balanced accuracy</span></div></div>
+        <details><summary>Training details & confusion matrix</summary><div id="training-details">Run <code>python train.py</code> to train a model.</div></details>
+      </article>
+      <article class="panel annotation"><div class="panel-title"><div><p class="eyebrow">REFERENCE ANNOTATION</p><h2>A second perspective</h2></div></div><div id="reference" class="reference-value">—</div><p id="reference-detail">Dataset annotations will appear after analysis.</p><div class="scope-note">Supported labels: N (normal); A, V, L, R (abnormal). Other symbols and paced recordings are outside this model’s scope.</div></article>
+    </section>
+    <section class="panel activity" id="sessions"><div class="panel-title"><div><h2>Session activity</h2><p>Analysis results from this browser session</p></div><span id="activity-count" class="badge">0 WINDOWS</span></div><div class="table-wrap"><table><thead><tr><th>Analyzed at</th><th>Source</th><th>Beat</th><th>Classification</th><th>Abnormal score</th><th>Reference</th></tr></thead><tbody id="activity-body"><tr><td colspan="6" class="empty-row">No analyses yet. Choose a recording to get started.</td></tr></tbody></table></div></section>
+    <footer><span><strong>pulse.</strong> A clearer view of every beat.</span><span>ECG research workspace · SpO₂ sensing not connected</span></footer>
+  </main>
+</body>
+</html>
